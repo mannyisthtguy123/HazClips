@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HazClips — 1-Min AI Video Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-void: #07080c;
+      --bg-panel: #0e1118;
+      --bg-card: #141824;
+      --neon-cyan: #00f0ff;
+      --neon-purple: #a855f7;
+      --neon-emerald: #10b981;
+    }
+    body {
+      background-color: var(--bg-void);
+      color: #e2e8f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .neon-border-cyan {
+      border-color: rgba(0, 240, 255, 0.45);
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.08);
+    }
+    .neon-btn {
+      background: linear-gradient(135deg, #00d2ff 0%, #7c3aed 100%);
+      transition: all 0.2s ease;
+    }
+    .neon-btn:hover:not(:disabled) {
+      filter: brightness(1.12);
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.35);
+    }
+    .neon-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .char-card.selected {
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 15px rgba(0, 240, 255, 0.2);
+    }
+    /* Custom thin scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #07080c; }
+    ::-webkit-scrollbar-thumb { background: #1e2436; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #00f0ff; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP HEADER & WATCH CLAUSE TELEMETRY BAR -->
+  <header class="border-b border-white/10 bg-[#0a0c12]/95 backdrop-blur sticky top-0 z-30 px-5 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-purple-600 flex items-center justify-center font-black text-black text-sm shadow-lg shadow-cyan-500/20">
+        HC
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold tracking-wider text-white text-lg">HAZ<span class="text-cyan-400">CLIPS</span></h1>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">PORT 5000</span>
+        </div>
+        <p class="text-[11px] text-slate-400">Dual-30s Unfiltered Character-to-Video Studio</p>
+      </div>
+    </div>
+
+    <!-- LIVE NON-TIMEOUT WATCHER HUD -->
+    <div id="watchHud" class="flex-1 max-w-xl bg-[#111521] border border-white/10 rounded-lg px-4 py-2 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="watchDot" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0"></span>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <span id="watchStatusText" class="text-xs font-mono font-semibold text-slate-200 truncate">WATCHER IDLE</span>
+            <span id="watchTimer" class="text-[11px] font-mono text-cyan-400 hidden">00:00</span>
+          </div>
+          <p id="watchSubText" class="text-[11px] text-slate-400 truncate">Ready for story prompt or clip render</p>
+        </div>
+      </div>
+      <div class="w-28 shrink-0">
+        <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+          <span id="watchModelTag">VRAM: FREE</span>
+          <span id="watchPct">0%</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="watchProgressBar" class="h-full bg-gradient-to-r from-cyan-400 to-purple-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- QUICK TEST / RESET ACTIONS -->
+    <div class="flex items-center gap-2">
+      <button onclick="loadMockPreview()" class="text-xs font-mono px-3 py-1.5 rounded border border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition">
+        Demo Preview
+      </button>
+      <button onclick="resetWorkspace()" class="text-xs font-mono px-3 py-1.5 rounded border border-white/10 bg-white/5 text-slate-300 hover:text-white hover:border-white/25 transition">
+        New Project
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE GRID -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-5 max-w-[1600px] w-full mx-auto">
+
+    <!-- LEFT BAY: STORY BRAIN & CHARACTER SHEET VAULT (5 COLS) -->
+    <section class="lg:col-span-5 flex flex-col gap-5">
+
+      <!-- STEP 1: STORY & CAST GENERATOR -->
+      <div class="panel rounded-xl p-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-mono uppercase tracking-wider text-cyan-400">01 // Story & Cast Blueprint</span>
+          <span class="text-[11px] font-mono text-slate-400">Model 1 (LLM) → Model 2 (Sheet)</span>
+        </div>
+        <textarea
+          id="storyPrompt"
+          rows="3"
+          placeholder="Describe your story world, tone, and characters (e.g., 'Cyberpunk scavenger Ema and her rogue mechanic Jax infiltrate a neon rain-slicked data vault...')"
+          class="w-full bg-[#090b10] border border-white/10 rounded-lg p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition resize-none"
+        ></textarea>
+
+        <div class="flex items-center justify-between gap-3 mt-3">
+          <div class="flex items-center gap-2">
+            <label for="charCount" class="text-xs text-slate-400">Initial Cast:</label>
+            <select id="charCount" class="bg-[#090b10] border border-white/15 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-cyan-400">
+              <option value="1">1 Character</option>
+              <option value="2" selected>2 Characters</option>
+              <option value="3">3 Characters</option>
+            </select>
+          </div>
+          <button id="btnGenCast" onclick="generateStoryAndCast()" class="neon-btn text-xs font-bold text-black px-4 py-2 rounded-lg tracking-wide">
+            Generate Story & Mockups
+          </button>
+        </div>
+      </div>
+
+      <!-- STEP 2: FULL-BODY CHARACTER MOCKUPS (SELECTABLE ROSTER) -->
+      <div class="panel rounded-xl p-4 flex-1 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="text-xs font-mono uppercase tracking-wider text-purple-400">02 // Cast Roster (Select Active)</span>
+            <p class="text-[11px] text-slate-400">Checked characters are pinned into the next 30s video pass</p>
+          </div>
+          <button onclick="toggleAddCharDrawer()" class="text-xs font-mono px-2.5 py-1 rounded border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition">
+            + Add Char
+          </button>
+        </div>
+
+        <!-- INLINE DRAWER TO ADD AN EXTRA CHARACTER BEFORE CLIP 1 OR CLIP 2 -->
+        <div id="addCharDrawer" class="hidden mb-3 p-3 rounded-lg bg-[#090b10] border border-cyan-500/30">
+          <div class="text-[11px] font-mono text-cyan-300 mb-1.5">SPAWN ADDITIONAL CHARACTER SHEET</div>
+          <div class="flex gap-2">
+            <input
+              id="newCharPrompt"
+              type="text"
+              placeholder="e.g., 'Kai, rival syndicate sniper in matte black tactical coat'"
+              class="flex-1 bg-[#121622] border border-white/10 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+            />
+            <button onclick="addSingleCharacter()" class="bg-cyan-400 hover:bg-cyan-300 text-black font-bold text-xs px-3 py-1.5 rounded transition">
+              Create
+            </button>
+          </div>
+        </div>
+
+        <!-- CHARACTER GRID -->
+        <div id="characterGrid" class="grid grid-cols-2 gap-3 overflow-y-auto max-h-[540px] pr-1">
+          <div class="col-span-2 border border-dashed border-white/10 rounded-lg p-8 text-center text-xs text-slate-500">
+            No character mockups generated yet.<br/>Enter a story prompt above to build full-body front/back sheets.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT BAY: DUAL 30-SECOND CLIP TIMELINE (7 COLS) -->
+    <section class="lg:col-span-7 flex flex-col gap-5">
+
+      <!-- CLIP 1: 00:00 TO 00:30 -->
+      <div class="panel rounded-xl p-4 neon-border-cyan">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-cyan-400 text-black font-mono font-bold text-xs">CLIP 01</span>
+            <h2 class="font-semibold text-sm text-white">Opening Sequence (00:00 – 00:30)</h2>
+          </div>
+          <div id="clip1SelectedCast" class="text-[11px] font-mono text-cyan-300">
+            Selected Cast: None
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <!-- CLIP 1 CONTROLS -->
+          <div class="md:col-span-6 flex flex-col justify-between gap-3">
+            <div>
+              <label class="block text-[11px] font-mono text-slate-400 mb-1">SCENE 1 ACTION & CAMERA DIRECTION (3 × 10s BEATS)</label>
+              <textarea
+                id="clip1Prompt"
+                rows="4"
+                placeholder="Auto-populated from your story prompt, or type exact camera & action beats for the first 30 seconds..."
+                class="w-full bg-[#090b10] border border-white/10 rounded-lg p-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 resize-none"
+              ></textarea>
+            </div>
+            <button id="btnGenClip1" onclick="generateClip(1)" class="neon-btn w-full text-xs font-bold text-black py-2.5 rounded-lg tracking-wide">
+              Render Clip 1 (30s)
+            </button>
+          </div>
+
+          <!-- CLIP 1 VIDEO MONITOR -->
+          <div class="md:col-span-6 flex flex-col">
+            <div class="aspect-video bg-[#07080c] border border-white/10 rounded-lg overflow-hidden relative flex items-center justify-center">
+              <video id="clip1Video" controls class="w-full h-full object-cover hidden"></video>
+              <div id="clip1Placeholder" class="text-center p-4">
+                <div class="text-xs font-mono text-slate-500">CLIP 01 PREVIEW [30.0s]</div>
+                <div class="text-[11px] text-slate-600 mt-1">Select characters on left & click Render</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 mt-2 text-[10px] font-mono text-center">
+              <div id="c1b1" class="py-1 rounded bg-white/5 text-slate-400">Beat 1 (0-10s)</div>
+              <div id="c1b2" class="py-1 rounded bg-white/5 text-slate-400">Beat 2 (10-20s)</div>
+              <div id="c1b3" class="py-1 rounded bg-white/5 text-slate-400">Beat 3 (20-30s)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CLIP 2: 00:30 TO 01:00 (CONTINUATION & CAST UPDATE) -->
+      <div id="clip2Panel" class="panel rounded-xl p-4 transition-opacity">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-purple-500 text-white font-mono font-bold text-xs">CLIP 02</span>
+            <h2 class="font-semibold text-sm text-white">Second Half / Climax (00:30 – 01:00)</h2>
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="flex items-center gap-1.5 text-[11px] font-mono text-slate-300 cursor-pointer">
+              <input id="continueLastFrame" type="checkbox" checked class="accent-cyan-400 rounded" />
+              Chain from Clip 1 Last Frame
+            </label>
+          </div>
+        </div>
+
+        <div class="mb-3 px-3 py-2 rounded-lg bg-purple-500/10 border border-purple-500/25 text-[11px] text-purple-200 flex items-center justify-between">
+          <span>Keep the same cast checked on the left, uncheck departing characters, or click <b>+ Add Char</b> before rendering Clip 2.</span>
+          <span id="clip2SelectedCast" class="font-mono text-cyan-300 shrink-0 ml-2">Cast: Same</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <!-- CLIP 2 CONTROLS -->
+          <div class="md:col-span-6 flex flex-col justify-between gap-3">
+            <div>
+              <label class="block text-[11px] font-mono text-slate-400 mb-1">NEXT 30 SECONDS DESCRIPTION</label>
+              <textarea
+                id="clip2Prompt"
+                rows="4"
+                placeholder="Describe what happens in the second 30 seconds (e.g., 'Alarms blare as Kai drops from the catwalk; Ema draws her EMP blade and sprints for the extraction hatch...')"
+                class="w-full bg-[#090b10] border border-white/10 rounded-lg p-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-purple-400 resize-none"
+              ></textarea>
+            </div>
+            <button id="btnGenClip2" onclick="generateClip(2)" class="w-full bg-gradient-to-r from-purple-500 to-cyan-400 hover:brightness-110 text-xs font-bold text-black py-2.5 rounded-lg tracking-wide transition">
+              Render Clip 2 (30s)
+            </button>
+          </div>
+
+          <!-- CLIP 2 VIDEO MONITOR -->
+          <div class="md:col-span-6 flex flex-col">
+            <div class="aspect-video bg-[#07080c] border border-white/10 rounded-lg overflow-hidden relative flex items-center justify-center">
+              <video id="clip2Video" controls class="w-full h-full object-cover hidden"></video>
+              <div id="clip2Placeholder" class="text-center p-4">
+                <div class="text-xs font-mono text-slate-500">CLIP 02 PREVIEW [30.0s]</div>
+                <div class="text-[11px] text-slate-600 mt-1">Configure cast & describe second 30s</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 mt-2 text-[10px] font-mono text-center">
+              <div id="c2b1" class="py-1 rounded bg-white/5 text-slate-400">Beat 1 (30-40s)</div>
+              <div id="c2b2" class="py-1 rounded bg-white/5 text-slate-400">Beat 2 (40-50s)</div>
+              <div id="c2b3" class="py-1 rounded bg-white/5 text-slate-400">Beat 3 (50-60s)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FINAL 1-MINUTE MASTER ASSEMBLY BAR -->
+      <div class="panel rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 border-emerald-500/30">
+        <div class="flex items-center gap-3">
+          <div class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-mono text-xs font-bold">
+            01:00 MASTER
+          </div>
+          <div>
+            <div class="text-xs font-semibold text-white">Final 60-Second Stitched Export</div>
+            <div id="masterStatus" class="text-[11px] text-slate-400">Requires Clip 1 (30s) + Clip 2 (30s)</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <a id="downloadMasterLink" href="#" download="hazclips_60s.mp4" class="hidden text-xs font-mono px-3 py-2 rounded border border-emerald-400 text-emerald-300 hover:bg-emerald-500/15 transition">
+            Download MP4
+          </a>
+          <button id="btnStitchMaster" onclick="stitchMasterVideo()" class="bg-emerald-400 hover:bg-emerald-300 text-black font-bold text-xs px-4 py-2 rounded-lg transition">
+            Stitch 1-Min Video
+          </button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- FULL-BODY CHARACTER SHEET LIGHTBOX MODAL -->
+  <div id="sheetModal" onclick="closeModal()" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 hidden items-center justify-center p-6">
+    <div onclick="event.stopPropagation()" class="bg-[#0e1118] border border-cyan-500/40 rounded-xl max-w-2xl w-full p-4 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 id="modalCharName" class="font-bold text-white text-base">Character Sheet</h3>
+          <p id="modalCharRole" class="text-xs text-cyan-400 font-mono">Full-Body Front & Back Turnaround</p>
+        </div>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-white font-mono text-sm px-2 py-1">✕ ESC</button>
+      </div>
+      <div class="bg-[#07080c] rounded-lg overflow-hidden flex justify-center max-h-[75vh]">
+        <img id="modalCharImg" src="" alt="Character Sheet" class="object-contain max-h-[75vh]" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // STATE MANAGEMENT
+    // =========================================================
+    const state = {
+      projectId: "proj_" + Date.now(),
+      characters: [], // { id, name, role, mood, image_url, selected }
+      clip1Url: null,
+      clip2Url: null,
+      activeWatcher: null,
+      timerInterval: null
+    };
+
+    // =========================================================
+    // WATCH CLAUSE (ANTI-TIMEOUT POLLING LOOP)
+    // =========================================================
+    async function startJobWithWatch(endpoint, payload, onComplete) {
+      if (state.activeWatcher) {
+        clearInterval(state.activeWatcher);
+        clearInterval(state.timerInterval);
+      }
+
+      const startTime = Date.now();
+      setWatchHud("running", "DISPATCHING JOB...", `POST ${endpoint}`, "QUEUED", 5);
+
+      state.timerInterval = setInterval(() => {
+        const secs = Math.floor((Date.now() - startTime) / 1000);
+        const mins = String(Math.floor(secs / 60)).padStart(2, "0");
+        const rem = String(secs % 60).padStart(2, "0");
+        document.getElementById("watchTimer").textContent = `${mins}:${rem}`;
+        document.getElementById("watchTimer").classList.remove("hidden");
+      }, 1000);
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project_id: state.projectId, ...payload })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { job_id } = await res.json();
+
+        // Poll /watch/<job_id> every 2s so browser never hits HTTP timeout
+        state.activeWatcher = setInterval(async () => {
+          try {
+            const watchRes = await fetch(`/watch/${job_id}`);
+            if (!watchRes.ok) return; // Keep watching on transient hiccup
+            const job = await watchRes.json();
+
+            setWatchHud(
+              job.status,
+              job.stage || "PROCESSING...",
+              job.detail || `Watching job ${job_id}`,
+              job.active_model || "GPU BUSY",
+              job.progress || 15
+            );
+
+            if (job.beat_updates) {
+              updateBeatBadges(job.clip_num, job.beat_updates);
+            }
+
+            if (job.status === "complete") {
+              stopWatcher();
+              setWatchHud("complete", "STAGE COMPLETE", job.detail || "Ready", "VRAM: FREE", 100);
+              onComplete(job.result);
+            } else if (job.status === "error") {
+              stopWatcher();
+              setWatchHud("error", "JOB FAILED", job.error || "Check server.py logs", "ERROR", 0);
+            }
+          } catch (pollErr) {
+            console.warn("Watch heartbeat retry:", pollErr);
+          }
+        }, 2000);
+
+      } catch (err) {
+        stopWatcher();
+        setWatchHud("error", "CONNECTION ERROR", `Could not reach server.py (${err.message})`, "OFFLINE", 0);
+      }
+    }
+
+    function stopWatcher() {
+      if (state.activeWatcher) clearInterval(state.activeWatcher);
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.activeWatcher = null;
+    }
+
+    function setWatchHud(status, title, subtitle, modelTag, pct) {
+      const dot = document.getElementById("watchDot");
+      dot.className = "w-2.5 h-2.5 rounded-full shrink-0 " + (
+        status === "running" ? "bg-cyan-400 animate-ping" :
+        status === "complete" ? "bg-emerald-400" :
+        status === "error" ? "bg-rose-500" : "bg-slate-500"
+      );
+      document.getElementById("watchStatusText").textContent = title;
+      document.getElementById("watchSubText").textContent = subtitle;
+      document.getElementById("watchModelTag").textContent = modelTag;
+      document.getElementById("watchPct").textContent = `${pct}%`;
+      document.getElementById("watchProgressBar").style.width = `${pct}%`;
+    }
+
+    // =========================================================
+    // CHARACTER ROSTER & STORY GENERATION
+    // =========================================================
+    function generateStoryAndCast() {
+      const prompt = document.getElementById("storyPrompt").value.trim();
+      const count = parseInt(document.getElementById("charCount").value, 10);
+      if (!prompt) return alert("Enter a story prompt first.");
+
+      startJobWithWatch("/api/generate_cast", { prompt, count }, (result) => {
+        state.characters = result.characters.map(c => ({ ...c, selected: true }));
+        if (result.clip1_suggested_prompt) {
+          document.getElementById("clip1Prompt").value = result.clip1_suggested_prompt;
+        }
+        if (result.clip2_suggested_prompt) {
+          document.getElementById("clip2Prompt").value = result.clip2_suggested_prompt;
+        }
+        renderCharacters();
+      });
+    }
+
+    function toggleAddCharDrawer() {
+      document.getElementById("addCharDrawer").classList.toggle("hidden");
+    }
+
+    function addSingleCharacter() {
+      const desc = document.getElementById("newCharPrompt").value.trim();
+      if (!desc) return;
+      document.getElementById("addCharDrawer").classList.add("hidden");
+      document.getElementById("newCharPrompt").value = "";
+
+      startJobWithWatch("/api/add_character", { description: desc }, (result) => {
+        state.characters.push({ ...result.character, selected: true });
+        renderCharacters();
+      });
+    }
+
+    function toggleCharSelection(id) {
+      const char = state.characters.find(c => c.id === id);
+      if (char) {
+        char.selected = !char.selected;
+        renderCharacters();
+      }
+    }
+
+    function renderCharacters() {
+      const grid = document.getElementById("characterGrid");
+      if (!state.characters.length) return;
+
+      grid.innerHTML = state.characters.map(c => `
+        <div class="char-card bg-[#090b10] border ${c.selected ? 'selected' : 'border-white/10'} rounded-lg overflow-hidden flex flex-col transition">
+          <div class="relative aspect-[3/4] bg-[#141824] cursor-pointer group" onclick="openModal('${c.id}')">
+            <img src="${c.image_url}" alt="${c.name}" class="w-full h-full object-cover object-top" />
+            <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+              <span class="text-[11px] font-mono bg-black/80 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/40">Inspect Full Sheet</span>
+            </div>
+          </div>
+          <div class="p-2.5 flex items-center justify-between gap-2 bg-[#0c0f17]">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-white truncate">${c.name}</div>
+              <div class="text-[10px] font-mono text-slate-400 truncate">${c.role || 'Cast'}</div>
+            </div>
+            <label class="flex items-center gap-1.5 cursor-pointer shrink-0 bg-white/5 px-2 py-1 rounded border border-white/10">
+              <input type="checkbox" ${c.selected ? 'checked' : ''} onchange="toggleCharSelection('${c.id}')" class="accent-cyan-400" />
+              <span class="text-[10px] font-mono ${c.selected ? 'text-cyan-300' : 'text-slate-400'}">USE</span>
+            </label>
+          </div>
+        </div>
+      `).join("");
+
+      const activeNames = state.characters.filter(c => c.selected).map(c => c.name);
+      const label = activeNames.length ? activeNames.join(", ") : "None";
+      document.getElementById("clip1SelectedCast").textContent = `Selected Cast: ${label}`;
+      document.getElementById("clip2SelectedCast").textContent = `Cast: ${label}`;
+    }
+
+    // =========================================================
+    // CLIP 1 & CLIP 2 GENERATION
+    // =========================================================
+    function generateClip(clipNum) {
+      const selectedChars = state.characters.filter(c => c.selected);
+      if (!selectedChars.length) return alert("Select at least one character on the left.");
+
+      const prompt = document.getElementById(`clip${clipNum}Prompt`).value.trim();
+      if (!prompt) return alert(`Enter a scene description for Clip ${clipNum}.`);
+
+      const chainFromPrev = clipNum === 2 ? document.getElementById("continueLastFrame").checked : false;
+
+      startJobWithWatch("/api/generate_clip", {
+        clip_num: clipNum,
+        prompt,
+        character_ids: selectedChars.map(c => c.id),
+        chain_from_clip1: chainFromPrev
+      }, (result) => {
+        const videoEl = document.getElementById(`clip${clipNum}Video`);
+        const placeholderEl = document.getElementById(`clip${clipNum}Placeholder`);
+        videoEl.src = result.video_url + "?t=" + Date.now();
+        videoEl.classList.remove("hidden");
+        placeholderEl.classList.add("hidden");
+
+        if (clipNum === 1) state.clip1Url = result.video_url;
+        if (clipNum === 2) state.clip2Url = result.video_url;
+
+        if (state.clip1Url && state.clip2Url) {
+          document.getElementById("masterStatus").textContent = "Both 30s clips ready — click Stitch to export 01:00 master";
+        }
+      });
+    }
+
+    function updateBeatBadges(clipNum, beats) {
+      // beats: { 1: "done"|"active", 2: ..., 3: ... }
+      [1, 2, 3].forEach(b => {
+        const el = document.getElementById(`c${clipNum}b${b}`);
+        if (!el || !beats[b]) return;
+        if (beats[b] === "active") {
+          el.className = "py-1 rounded bg-cyan-500/20 border border-cyan-400 text-cyan-300 animate-pulse";
+        } else if (beats[b] === "done") {
+          el.className = "py-1 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300";
+        }
+      });
+    }
+
+    function stitchMasterVideo() {
+      if (!state.clip1Url || !state.clip2Url) {
+        return alert("Render both Clip 1 (30s) and Clip 2 (30s) before stitching.");
+      }
+      startJobWithWatch("/api/export_master", {}, (result) => {
+        const link = document.getElementById("downloadMasterLink");
+        link.href = result.master_url;
+        link.classList.remove("hidden");
+        document.getElementById("masterStatus").textContent = "60-second master exported and ready to download.";
+      });
+    }
+
+    // =========================================================
+    // MODAL & DEMO PREVIEW HELPERS
+    // =========================================================
+    function openModal(charId) {
+      const char = state.characters.find(c => c.id === charId);
+      if (!char) return;
+      document.getElementById("modalCharName").textContent = char.name;
+      document.getElementById("modalCharRole").textContent = `${char.role} • ${char.mood || 'Turnaround Sheet'}`;
+      document.getElementById("modalCharImg").src = char.image_url;
+      document.getElementById("sheetModal").classList.remove("hidden");
+      document.getElementById("sheetModal").classList.add("flex");
+    }
+
+    function closeModal() {
+      document.getElementById("sheetModal").classList.add("hidden");
+      document.getElementById("sheetModal").classList.remove("flex");
+    }
+
+    function resetWorkspace() {
+      state.projectId = "proj_" + Date.now();
+      state.characters = [];
+      state.clip1Url = null;
+      state.clip2Url = null;
+      document.getElementById("storyPrompt").value = "";
+      document.getElementById("clip1Prompt").value = "";
+      document.getElementById("clip2Prompt").value = "";
+      document.getElementById("characterGrid").innerHTML = `
+        <div class="col-span-2 border border-dashed border-white/10 rounded-lg p-8 text-center text-xs text-slate-500">
+          Workspace cleared. Enter a new story prompt to begin.
+        </div>`;
+      setWatchHud("idle", "WATCHER IDLE", "Ready for story prompt or clip render", "VRAM: FREE", 0);
+    }
+
+    // Lets you test the UI layout & cast toggles immediately without server.py running
+    function loadMockPreview() {
+      const svgSheet = (name, role, accent) =>
+        `data:image/svg+xml;utf8,` + encodeURIComponent(`
+          <svg xmlns="http://www.w3.org/2000/svg" width="420" height="540" viewBox="0 0 420 540">
+            <rect width="420" height="540" fill="#f3eee6"/>
+            <text x="24" y="42" font-family="monospace" font-size="14" fill="#334155">NEUTRAL // TURNAROUND</text>
+            <text x="24" y="72" font-family="sans-serif" font-weight="bold" font-size="22" fill="#0f172a">${name}</text>
+            <text x="24" y="94" font-family="monospace" font-size="12" fill="#475569">${role}</text>
+            <circle cx="38" cy="485" r="10" fill="${accent}"/>
+            <circle cx="66" cy="485" r="10" fill="#f97316"/>
+            <circle cx="94" cy="485" r="10" fill="#cbd5e1"/>
+            <rect x="145" y="120" width="95" height="350" rx="18" fill="#1e293b"/>
+            <rect x="275" y="120" width="95" height="350" rx="18" fill="#334155"/>
+            <text x="163" y="495" font-family="monospace" font-size="11" fill="#475569">FRONT</text>
+            <text x="297" y="495" font-family="monospace" font-size="11" fill="#475569">BACK</text>
+          </svg>
+        `);
+
+      state.characters = [
+        { id: "c1", name: "EMA", role: "DATA SCAVENGER", mood: "CALM, CURIOUS", image_url: svgSheet("EMA", "DATA SCAVENGER", "#38bdf8"), selected: true },
+        { id: "c2", name: "JAX", role: "RIG MECHANIC", mood: "SHARP, RESTLESS", image_url: svgSheet("JAX", "RIG MECHANIC", "#a855f7"), selected: true }
+      ];
+      document.getElementById("storyPrompt").value = "Ema and Jax breach an orbital relay tower during an electric storm to recover a black-box core.";
+      document.getElementById("clip1Prompt").value = "Beat 1: Wide dolly-in on Ema and Jax standing on the rain-lashed catwalk.\nBeat 2: Ema jacks her wrist deck into the vault terminal.\nBeat 3: Blast doors grind open as red emergency strobes ignite.";
+      document.getElementById("clip2Prompt").value = "Beat 1: Security drones drop from the upper gantry.\nBeat 2: Jax triggers an arc-shield while Ema grabs the glowing core.\nBeat 3: Both leap onto the extraction zip-line as the tower vents steam.";
+      renderCharacters();
+      setWatchHud("complete", "DEMO PREVIEW LOADED", "Click any character sheet to inspect or toggle USE", "DEMO MODE", 100);
+    }
+  </script>
+</body>
+</html>
